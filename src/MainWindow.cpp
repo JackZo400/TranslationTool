@@ -44,13 +44,14 @@ void MainWindow::setupUI()
     domainCombo = new QComboBox(this);
 
     // 初始化语言选项
-    QStringList languages = {
-        "自动检测", "英语", "中文", "日语", "韩语",
-        "法语", "德语", "西班牙语", "俄语"
+    const QList<QPair<QString, QString>> languages = {
+        {"自动检测", "auto"}, {"英语", "en"}, {"中文", "zh"}, {"日语", "ja"},
+        {"韩语", "ko"}, {"法语", "fr"}, {"德语", "de"}, {"西班牙语", "es"}, {"俄语", "ru"}
     };
-
-    sourceLangCombo->addItems(languages);
-    targetLangCombo->addItems(languages);
+    for (const auto& language : languages) {
+        sourceLangCombo->addItem(language.first, language.second);
+        targetLangCombo->addItem(language.first, language.second);
+    }
     sourceLangCombo->setCurrentText("英语");
     targetLangCombo->setCurrentText("中文");
 
@@ -135,6 +136,8 @@ void MainWindow::setupConnections()
         this, &MainWindow::translationProgress);
     connect(translationEngine, &TranslationEngine::translationFinished,
         this, &MainWindow::translationFinished);
+    connect(translationEngine, &TranslationEngine::batchTranslationFinished,
+        this, [this](const QStringList& chunks) { translationFinished(chunks.join(QString())); });
     connect(translationEngine, &TranslationEngine::errorOccurred,
         this, &MainWindow::translationError);
 }
@@ -208,6 +211,8 @@ void MainWindow::startTranslation()
     translatedTextEdit->clear();
 
     statusLabel->setText("正在翻译...");
+    translationEngine->setSourceLanguage(sourceLangCombo->currentData().toString());
+    translationEngine->setTargetLanguage(targetLangCombo->currentData().toString());
     translationEngine->translateText(sourceText);
 }
 

@@ -43,15 +43,13 @@ signals:
     void batchTranslationFinished(const QStringList& translatedTexts);
     void errorOccurred(const QString& error);
 
-private slots:
-    void performMockTranslation(const QString& text);
-
 private:
+    static constexpr qsizetype chunkSize = 4000;
     QString performMockTranslationSync(const QString& text);
     void performSingleTranslation(const QString& text);
     QString buildRequestData(const QString& text);
     QString parseTranslationResponse(const QByteArray& response);
-    QStringList splitText(const QString& text, int maxLength = 4000);
+    QStringList splitText(const QString& text);
     QString postProcessTranslation(const QString& text);
     QString applyTerminology(const QString& text);
     void loadTerminology();

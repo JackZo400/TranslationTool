@@ -45,21 +45,16 @@ void TranslationEngine::translateText(const QString& text)
         return;
     }
 
-    // 分割长文本
-    QStringList textChunks = splitText(text);
-    if (textChunks.isEmpty()) {
-        emit errorOccurred("文本分割失败");
-        return;
-    }
-
-    if (textChunks.size() == 1) {
-        // 单次翻译
-        performSingleTranslation(textChunks.first());
-    }
-    else {
-        // 批量翻译
-        translateBatch(textChunks);
-    }
+    // 先处理整篇文本，避免在分块边界破坏术语、段落或重复添加模拟前缀。
+    const QString translated = performMockTranslationSync(text);
+    const bool longInput = text.size() > chunkSize;
+    QTimer::singleShot(1000, this, [this, translated, longInput]() {
+        emit translationProgress(100);
+        if (longInput)
+            emit batchTranslationFinished(splitText(translated));
+        else
+            emit translationFinished(translated);
+    });
 }
 
 void TranslationEngine::translateBatch(const QStringList& texts)
@@ -75,27 +70,9 @@ void TranslationEngine::translateBatch(const QStringList& texts)
 
         int progress = (completed * 100) / texts.size();
         emit translationProgress(progress);
-
-        // 短暂延迟以模拟网络请求
-        QThread::msleep(100);
     }
 
     emit batchTranslationFinished(translatedTexts);
-}
-
-void TranslationEngine::performSingleTranslation(const QString& text)
-{
-    // 使用模拟翻译
-    performMockTranslation(text);
-}
-
-void TranslationEngine::performMockTranslation(const QString& text)
-{
-    // 模拟异步翻译过程
-    QTimer::singleShot(1000, [this, text]() {
-        QString translatedText = performMockTranslationSync(text);
-        emit translationFinished(translatedText);
-        });
 }
 
 QString TranslationEngine::performMockTranslationSync(const QString& text)
@@ -130,31 +107,17 @@ QString TranslationEngine::parseTranslationResponse(const QByteArray& response)
     return "Parsed: " + QString(response);
 }
 
-QStringList TranslationEngine::splitText(const QString& text, int maxLength)
+QStringList TranslationEngine::splitText(const QString& text)
 {
     QStringList chunks;
-    int start = 0;
-
-    while (start < text.length()) {
-        int end = start + maxLength;
-        if (end >= text.length()) {
-            chunks << text.mid(start);
-            break;
-        }
-
-        // 尽量在句子边界分割
-        int splitPos = text.lastIndexOf('.', end);
-        if (splitPos == -1 || splitPos < start) {
-            splitPos = text.lastIndexOf(' ', end);
-        }
-        if (splitPos == -1 || splitPos < start) {
-            splitPos = end;
-        }
-
-        chunks << text.mid(start, splitPos - start + 1);
-        start = splitPos + 1;
+    for (qsizetype start = 0; start < text.size();) {
+        qsizetype length = qMin(chunkSize, text.size() - start);
+        // UTF-16 的代理对不能拆到两块中。
+        if (start + length < text.size() && text.at(start + length).isLowSurrogate())
+            --length;
+        chunks.append(text.mid(start, length));
+        start += length;
     }
-
     return chunks;
 }
 
@@ -223,14 +186,14 @@ QString TranslationEngine::postProcessTranslation(const QString& text)
     QString result = text;
 
     // 修复中文标点后的空格
-    result.replace(QRegularExpression("([。，；：？！])\\s+"), "\\1");
+    result.replace(QRegularExpression("([。，；：？！])[ \\t]+"), "\\1");
 
-    // 确保英文单词间有空格
-    result.replace(QRegularExpression("([a-zA-Z])([\\u4e00-\\u9fff])"), "\\1 \\2");
-    result.replace(QRegularExpression("([\\u4e00-\\u9fff])([a-zA-Z])"), "\\1 \\2");
+    // 在英文和汉字之间添加空格
+    result.replace(QRegularExpression("([a-zA-Z])([\\x{4e00}-\\x{9fff}])"), "\\1 \\2");
+    result.replace(QRegularExpression("([\\x{4e00}-\\x{9fff}])([a-zA-Z])"), "\\1 \\2");
 
     // 移除多余的空格
-    result.replace(QRegularExpression("\\s+"), " ");
+    result.replace(QRegularExpression("[ \\t]+"), " ");
 
     return result.trimmed();
 }

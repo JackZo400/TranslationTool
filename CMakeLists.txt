@@ -13,7 +13,6 @@ qt_standard_project_setup()
 
 # 设置源文件
 set(SOURCES
-    src/main.cpp
     src/MainWindow.cpp
     src/TranslationEngine.cpp
     src/FileHandler.cpp
@@ -31,7 +30,7 @@ set(HEADERS
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 # 创建可执行文件
-add_executable(TranslationTool ${SOURCES} ${HEADERS})
+add_executable(TranslationTool src/main.cpp ${SOURCES} ${HEADERS})
 
 # 链接Qt模块
 target_link_libraries(TranslationTool 
@@ -52,4 +51,12 @@ if(MSVC)
     target_compile_options(TranslationTool PRIVATE /W4)
 else()
     target_compile_options(TranslationTool PRIVATE -Wall -Wextra)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(TranslationSmoke tests/smoke.cpp ${SOURCES} ${HEADERS})
+    target_link_libraries(TranslationSmoke PRIVATE Qt6::Core Qt6::Widgets)
+    add_test(NAME translation_smoke COMMAND TranslationSmoke -platform offscreen)
+    set_tests_properties(translation_smoke PROPERTIES TIMEOUT 10)
 endif()

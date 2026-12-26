@@ -1,4 +1,5 @@
 ﻿#include "FileHandler.h"
+#include <QSaveFile>
 #include <QFile>
 #include <QTextStream>
 #include <QFileInfo>
@@ -53,21 +54,12 @@ bool FileHandler::readFile(const QString& filePath, QString& content)
 
 bool FileHandler::writeFile(const QString& filePath, const QString& content)
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qDebug() << "无法写入文件:" << filePath << file.errorString();
+    QSaveFile file(filePath);
+    const QByteArray utf8 = content.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(utf8) != utf8.size() || !file.commit()) {
+        qWarning() << "无法保存文件:" << filePath << file.errorString();
         return false;
     }
-
-    QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#else
-    stream.setEncoding(QStringConverter::Utf8);
-#endif
-    stream << content;
-
-    file.close();
     return true;
 }
 
